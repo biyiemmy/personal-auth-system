@@ -188,3 +188,36 @@ body {
         font-size: 24px;
     }
 }
+
+
+/* DASHBOARD */
+.dashboard-card {
+    text-align: center;
+}
+
+.profile-details {
+    margin: 25px 0;
+    padding: 20px;
+    background: #f5f7fb;
+    border-radius: 10px;
+    text-align: left;
+}
+
+.profile-details h2 {
+    margin-bottom: 12px;
+    color: #2563eb;
+}
+
+.profile-details p {
+    margin: 12px 0;
+    overflow-wrap: anywhere;
+    color: #555;
+}
+
+.logout-button {
+    background-color: #dc2626;
+}
+
+.logout-button:hover {
+    background-color: #b91c1c;
+}

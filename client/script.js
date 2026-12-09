@@ -1,3 +1,12 @@
+const API_BASE_URL = "http://127.0.0.1:8000";
+
+let accessToken = null;
+
+
+// DOM ELEMENTS
+const authCard = document.getElementById("auth-card");
+const dashboard = document.getElementById("dashboard");
+
 const signupTab = document.getElementById("signup-tab");
 const loginTab = document.getElementById("login-tab");
 
@@ -9,8 +18,32 @@ const authFooterText = document.getElementById("auth-footer-text");
 const footerToggle = document.getElementById("footer-toggle");
 
 const message = document.getElementById("message");
+const logoutButton = document.getElementById("logout-button");
 
-// Switch Authentication Forms
+
+// MESSAGES
+function showMessage(text, type) {
+    message.textContent = text;
+    message.className = `message ${type}`;
+}
+
+function clearMessage() {
+    message.textContent = "";
+    message.className = "message";
+}
+
+async function getErrorMessage(response) {
+    const data = await response.json().catch(() => ({}));
+
+    if (Array.isArray(data.detail)) {
+        return data.detail.map(error => error.msg).join(", ");
+    }
+
+    return data.detail || "Something went wrong. Please try again.";
+}
+
+
+// SWITCH FORMS
 function showSignup() {
     signupForm.classList.remove("hidden");
     loginForm.classList.add("hidden");
@@ -19,7 +52,6 @@ function showSignup() {
     loginTab.classList.remove("active");
 
     authDescription.textContent = "Create an account to get started.";
-
     authFooterText.firstChild.textContent = "Already have an account? ";
     footerToggle.textContent = "Login";
 
@@ -34,18 +66,15 @@ function showLogin() {
     signupTab.classList.remove("active");
 
     authDescription.textContent = "Welcome back! Please login to continue.";
-
     authFooterText.firstChild.textContent = "Don't have an account? ";
     footerToggle.textContent = "Sign Up";
 
     clearMessage();
 }
 
-// Tab Event Listeners
 signupTab.addEventListener("click", showSignup);
 loginTab.addEventListener("click", showLogin);
 
-// Footer Navigation
 footerToggle.addEventListener("click", () => {
     if (loginForm.classList.contains("hidden")) {
         showLogin();
@@ -54,19 +83,22 @@ footerToggle.addEventListener("click", () => {
     }
 });
 
-// Display Messages
-function showMessage(text, type) {
-    message.textContent = text;
-    message.className = `message ${type}`;
+
+// SHOW DASHBOARD
+function showDashboard(user) {
+    authCard.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+
+    document.getElementById("dashboard-name").textContent = user.full_name;
+    document.getElementById("dashboard-email").textContent = user.email;
+    document.getElementById("dashboard-id").textContent = user.id;
+    document.getElementById("dashboard-status").textContent =
+        user.is_active ? "Active" : "Inactive";
 }
 
-function clearMessage() {
-    message.textContent = "";
-    message.className = "message";
-}
 
-// Signup Form Validation
-signupForm.addEventListener("submit", (event) => {
+// SIGNUP
+signupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const fullName = document.getElementById("signup-name").value.trim();
@@ -84,17 +116,53 @@ signupForm.addEventListener("submit", (event) => {
         return;
     }
 
+    if (new TextEncoder().encode(password).length > 72) {
+        showMessage("Password cannot exceed 72 bytes.", "error");
+        return;
+    }
+
     if (password !== confirmPassword) {
         showMessage("Passwords do not match.", "error");
         return;
     }
 
-    showMessage("Signup form validated successfully!", "success");
-    signupForm.reset();
+    try {
+        showMessage("Creating your account...", "success");
+
+        const response = await fetch(`${API_BASE_URL}/auth/register`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                full_name: fullName,
+                email: email,
+                password: password
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(await getErrorMessage(response));
+        }
+
+        const data = await response.json();
+
+        signupForm.reset();
+        showLogin();
+
+        document.getElementById("login-email").value = data.email;
+
+        showMessage(
+            "Account created successfully! You can now log in.",
+            "success"
+        );
+
+    } catch (error) {
+        showMessage(error.message, "error");
+    }
 });
 
-// Login Form Validation
-loginForm.addEventListener("submit", (event) => {
+
+// LOGIN
+loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const email = document.getElementById("login-email").value.trim();
@@ -105,6 +173,57 @@ loginForm.addEventListener("submit", (event) => {
         return;
     }
 
-    showMessage("Login form validated successfully!", "success");
+    try {
+        showMessage("Logging you in...", "success");
+
+        const response = await fetch(`${API_BASE_URL}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password })
+        });
+
+        if (!response.ok) {
+            throw new Error(await getErrorMessage(response));
+        }
+
+        const data = await response.json();
+        accessToken = data.access_token;
+
+        // Fetch the authenticated user's profile
+        const profileResponse = await fetch(`${API_BASE_URL}/auth/me`, {
+            method: "GET",
+            headers: {
+                "Authorization": `Bearer ${accessToken}`
+            }
+        });
+
+        if (!profileResponse.ok) {
+            throw new Error(await getErrorMessage(profileResponse));
+        }
+
+        const user = await profileResponse.json();
+
+        loginForm.reset();
+        showDashboard(user);
+
+        console.log("Authenticated user:", user);
+
+    } catch (error) {
+        accessToken = null;
+        showMessage(error.message, "error");
+    }
+});
+
+
+// LOGOUT
+logoutButton.addEventListener("click", () => {
+    accessToken = null;
+
+    dashboard.classList.add("hidden");
+    authCard.classList.remove("hidden");
+
     loginForm.reset();
+    showLogin();
+
+    showMessage("You have logged out successfully.", "success");
 });
